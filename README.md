@@ -1,21 +1,51 @@
 # Synthetic order analytics data
 
-`data/orders.csv` contains 10,000 reproducible, entirely synthetic order records
-for analytics dashboards and demos. It contains no real customer information.
+This repository contains two reproducible synthetic order datasets. The
+multi-table ShopKart dataset in `shopkart_data/` is the dashboard source and is
+compatible with Spark-style table joins. The original flat `data/orders.csv`
+remains available as a compact standalone sample. Neither contains real
+customer information.
 
-## Generate the dataset
+## Generate the datasets
 
-Requires Python 3.8 or newer; the generator uses only the Python standard
-library. From the repository root, run:
+Both generators require Python 3.8 or newer and use only the standard library.
+Generate the five ShopKart files (10,000 orders by default) from the repository
+root:
+
+```powershell
+python scripts\generate_shopkart_data.py
+```
+
+By default this writes `shopkart_data/orders.csv`, `order_items.csv`,
+`customers.csv`, `products.csv`, and `events.jsonl` with seed `42`; running it
+again produces identical file contents. Use `--count` to change the number of
+orders, `--seed` to produce a different deterministic sample, or `--output-dir`
+to select another destination.
+
+The original flat order sample can also be regenerated independently:
 
 ```powershell
 python scripts\generate_orders.py
 ```
 
-By default this writes `data/orders.csv` with seed `42`; running it again
-produces identical CSV content. Use `--count` to change the number of records,
-`--seed` to produce a different deterministic sample, or `--output PATH` to
-select another destination.
+It writes `data/orders.csv` with seed `42`; use `--count`, `--seed`, or
+`--output` to customize that file.
+
+## ShopKart files and fields
+
+| File | Rows by default | Key fields |
+|---|---:|---|
+| `orders.csv` | 10,000 | Integer `order_id`, integer `customer_id`, ISO `order_date`, `status`, `channel`, `region`, `net_sales`, `order_cost`, `profit`, `payment_method`, and `shipping_days`. |
+| `order_items.csv` | 10,000–30,000 | `order_id` joins to orders; integer `product_id` joins to products; `quantity`, `unit_price`, `discount_pct`, `item_total`, `item_cost`, and `profit`. |
+| `customers.csv` | 750 | Integer `customer_id`, synthetic `customer_name`, `region`, `segment`, and `signup_date`. |
+| `products.csv` | 15 | Integer `product_id`, `product_name`, `category`, `unit_price`, and `unit_cost`. |
+| `events.jsonl` | 20,000 | One JSON event per line with `event_id`, UTC `event_time`, `event_type`, integer `order_id` and `customer_id`, `status`, `channel`, and `amount`. |
+
+Use `orders.order_id` to join line items and `orders.customer_id` to join
+customers; use `order_items.product_id` to join products. Dates use
+`YYYY-MM-DD`, so they can be parsed as Spark `DateType`. IDs are written as
+integers, and monetary values are formatted to two decimal places. Cancelled
+orders have zero item and order totals.
 
 ## Fields
 
@@ -45,12 +75,13 @@ Python pseudo-random number generator.
 ## Dashboard use
 
 The repository includes a self-contained order overview at `dashboard/index.html`.
-It reads `data/orders.csv` directly and provides net sales, order count, average
-order value, fulfillment rate, monthly sales, category sales, order status, and
-the 10 most recent orders. Region and channel filters update all dashboard
-views. Cancelled orders have zero sales; average order value and fulfillment
-rate use non-cancelled orders as their denominator. Amounts are shown in
-fictional currency units (`CU`).
+It loads `shopkart_data/orders.csv`, `order_items.csv`, `customers.csv`, and
+`products.csv`, joining order totals, product categories, and customer names.
+It provides net sales, order count, average order value, fulfillment rate,
+monthly sales, category sales, order status, and the 10 most recent orders.
+Region and channel filters update all dashboard views. Cancelled orders have
+zero sales; average order value and fulfillment rate use non-cancelled orders
+as their denominator. Amounts are shown in fictional currency units (`CU`).
 
 Because browsers restrict local-file data access, serve the repository root
 over HTTP and then open the dashboard:
@@ -59,8 +90,9 @@ over HTTP and then open the dashboard:
 python -m http.server 8000
 ```
 
-Visit `http://localhost:8000/dashboard/`. Stop the server with Ctrl+C. To use
-the CSV in another analytics tool, use `order_date` for daily, monthly, or
-yearly trends; slice by `region`, `sales_channel`, `category`, `product_name`,
-and `order_status`. Useful measures include order count, unique customer count,
-units sold (`quantity`), net sales (`net_sales`), and profit (`profit`).
+Visit `http://localhost:8000/dashboard/`. Stop the server with Ctrl+C. For
+analytics tools, join ShopKart files on the keys above, use `order_date` for
+date trends, and slice by `region`, `channel`, product `category`, or `status`.
+Useful measures include order count, distinct customer count, units sold,
+net sales, and profit. The dashboard uses the order, line-item, customer, and
+product CSVs; `events.jsonl` is provided for event-stream analyses.

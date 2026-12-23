@@ -114,7 +114,7 @@
         <p>Latest 10 orders in the selected view</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Order</th><th>Date</th><th>Product</th><th>Region</th><th>Channel</th><th>Status</th><th>Net sales</th></tr></thead>
+            <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Product</th><th>Region</th><th>Channel</th><th>Status</th><th>Net sales</th></tr></thead>
             <tbody id="recent-orders"></tbody>
           </table>
           <div id="table-empty" class="empty" hidden>No orders match these filters.</div>
@@ -128,6 +128,9 @@
     const count = new Intl.NumberFormat("en-US");
     const svgNS = "http://www.w3.org/2000/svg";
     let orders = [];
+    let customersById = new Map();
+    let productsById = new Map();
+    let itemsByOrderId = new Map();
 
     function parseCSV(text) {
       const rows = [];
@@ -259,7 +262,7 @@
       const container = document.querySelector("#status-list");
       container.replaceChildren();
       const totals = new Map();
-      rows.forEach(({ order_status: status }) => totals.set(status, (totals.get(status) || 0) + 1));
+      rows.forEach(({ status }) => totals.set(status, (totals.get(status) || 0) + 1));
       const max = Math.max(...totals.values(), 1);
       [...totals.entries()].sort((a, b) => b[1] - a[1]).forEach(([status, value]) => {
         const line = document.createElement("div");
@@ -283,10 +286,22 @@
     function renderRecentOrders(rows) {
       const body = document.querySelector("#recent-orders");
       body.replaceChildren();
-      const recent = [...rows].sort((a, b) => b.order_date.localeCompare(a.order_date) || b.order_id.localeCompare(a.order_id)).slice(0, 10);
+      const recent = [...rows].sort((a, b) => b.order_date.localeCompare(a.order_date) || Number(b.order_id) - Number(a.order_id)).slice(0, 10);
       recent.forEach((order) => {
         const tr = document.createElement("tr");
-        const values = [order.order_id, order.order_date, order.product_name, order.region, order.sales_channel];
+        const customer = customersById.get(order.customer_id);
+        const itemNames = (itemsByOrderId.get(order.order_id) || [])
+          .map((item) => productsById.get(item.product_id)?.product_name)
+          .filter(Boolean);
+        const productLabel = itemNames.length > 1 ? `${itemNames[0]} + ${itemNames.length - 1} more` : (itemNames[0] || "—");
+        const values = [
+          `ORD-${String(order.order_id).padStart(5, "0")}`,
+          order.order_date,
+          customer?.customer_name || `Customer ${order.customer_id}`,
+          productLabel,
+          order.region,
+          order.channel,
+        ];
         values.forEach((value) => {
           const td = document.createElement("td");
           td.textContent = value;
@@ -294,8 +309,8 @@
         });
         const statusCell = document.createElement("td");
         const status = document.createElement("span");
-        status.className = `pill ${order.order_status.toLowerCase()}`;
-        status.textContent = order.order_status;
+        status.className = `pill ${order.status.toLowerCase()}`;
+        status.textContent = order.status;
         statusCell.append(status);
         const sales = document.createElement("td");
         sales.textContent = `CU ${money.format(Number(order.net_sales))}`;
@@ -308,9 +323,9 @@
     function render() {
       const region = document.querySelector("#region-filter").value;
       const channel = document.querySelector("#channel-filter").value;
-      const rows = orders.filter((order) => (!region || order.region === region) && (!channel || order.sales_channel === channel));
-      const activeOrders = rows.filter((order) => order.order_status !== "Cancelled");
-      const delivered = rows.filter((order) => order.order_status === "Delivered").length;
+      const rows = orders.filter((order) => (!region || order.region === region) && (!channel || order.channel === channel));
+      const activeOrders = rows.filter((order) => order.status !== "Cancelled");
+      const delivered = rows.filter((order) => order.status === "Delivered").length;
       const revenue = rows.reduce((sum, order) => sum + Number(order.net_sales), 0);
       document.querySelector("#revenue").textContent = `CU ${money.format(revenue)}`;
       document.querySelector("#order-count").textContent = count.format(rows.length);
@@ -319,22 +334,44 @@
 
       renderMonthlyChart(rows);
       const categories = new Map();
-      rows.forEach((order) => categories.set(order.category, (categories.get(order.category) || 0) + Number(order.net_sales)));
+      rows.forEach((order) => {
+        (itemsByOrderId.get(order.order_id) || []).forEach((item) => {
+          const product = productsById.get(item.product_id);
+          if (product) categories.set(product.category, (categories.get(product.category) || 0) + Number(item.item_total));
+        });
+      });
       renderBars(document.querySelector("#category-list"), categories, (value) => `CU ${money.format(value)}`);
       renderStatuses(rows);
       renderRecentOrders(rows);
     }
 
-    async function loadOrders() {
+    async function loadDashboardData() {
       const notice = document.querySelector("#notice");
       try {
-        const response = await fetch("../data/orders.csv");
-        if (!response.ok) throw new Error(`Could not load data/orders.csv (HTTP ${response.status}).`);
-        orders = parseCSV(await response.text());
-        const required = ["order_id", "order_date", "region", "sales_channel", "category", "net_sales", "order_status"];
-        if (required.some((field) => !(field in orders[0]))) throw new Error("The orders CSV is missing fields required by this dashboard.");
+        const files = ["orders.csv", "order_items.csv", "customers.csv", "products.csv"];
+        const responses = await Promise.all(files.map((file) => fetch(`../shopkart_data/${file}`)));
+        const failed = responses.find((response) => !response.ok);
+        if (failed) throw new Error(`Could not load ${failed.url} (HTTP ${failed.status}).`);
+        const [orderText, itemText, customerText, productText] = await Promise.all(responses.map((response) => response.text()));
+        orders = parseCSV(orderText);
+        const orderItems = parseCSV(itemText);
+        const customers = parseCSV(customerText);
+        const products = parseCSV(productText);
+        const required = ["order_id", "customer_id", "order_date", "status", "channel", "region", "net_sales"];
+        if (required.some((field) => !(field in orders[0]))) throw new Error("shopkart_data/orders.csv is missing fields required by this dashboard.");
+        if (!["order_id", "product_id", "item_total"].every((field) => field in orderItems[0])) throw new Error("shopkart_data/order_items.csv is missing required fields.");
+        if (!["customer_id", "customer_name"].every((field) => field in customers[0])) throw new Error("shopkart_data/customers.csv is missing required fields.");
+        if (!["product_id", "product_name", "category"].every((field) => field in products[0])) throw new Error("shopkart_data/products.csv is missing required fields.");
+        customersById = new Map(customers.map((customer) => [customer.customer_id, customer]));
+        productsById = new Map(products.map((product) => [product.product_id, product]));
+        itemsByOrderId = new Map();
+        orderItems.forEach((item) => {
+          const lines = itemsByOrderId.get(item.order_id) || [];
+          lines.push(item);
+          itemsByOrderId.set(item.order_id, lines);
+        });
         setOptions(document.querySelector("#region-filter"), [...new Set(orders.map((order) => order.region))], "regions");
-        setOptions(document.querySelector("#channel-filter"), [...new Set(orders.map((order) => order.sales_channel))], "channels");
+        setOptions(document.querySelector("#channel-filter"), [...new Set(orders.map((order) => order.channel))], "channels");
         document.querySelectorAll("select").forEach((select) => select.addEventListener("change", render));
         render();
       } catch (error) {
@@ -343,7 +380,7 @@
       }
     }
 
-    loadOrders();
+    loadDashboardData();
   </script>
 </body>
 </html>
