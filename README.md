@@ -44,11 +44,23 @@ Python pseudo-random number generator.
 
 ## Dashboard use
 
-Load the CSV as a flat table. Use `order_date` for daily, monthly, or yearly
-trends; slice by `region`, `sales_channel`, `category`, `product_name`, and
-`order_status`. Useful measures include order count, unique customer count,
+The repository includes a self-contained order overview at `dashboard/index.html`.
+It reads `data/orders.csv` directly and provides net sales, order count, average
+order value, fulfillment rate, monthly sales, category sales, order status, and
+the 10 most recent orders. Region and channel filters update all dashboard
+views. Cancelled orders have zero sales; average order value and fulfillment
+rate use non-cancelled orders as their denominator. Amounts are shown in
+fictional currency units (`CU`).
+
+Because browsers restrict local-file data access, serve the repository root
+over HTTP and then open the dashboard:
+
+```powershell
+python -m http.server 8000
+```
+
+Visit `http://localhost:8000/dashboard/`. Stop the server with Ctrl+C. To use
+the CSV in another analytics tool, use `order_date` for daily, monthly, or
+yearly trends; slice by `region`, `sales_channel`, `category`, `product_name`,
+and `order_status`. Useful measures include order count, unique customer count,
 units sold (`quantity`), net sales (`net_sales`), and profit (`profit`).
-Exclude cancelled orders from order-count or operational KPIs when the metric
-is intended to represent fulfilled demand; their sales and cost are already
-zero. The repository currently contains the dataset and generator rather than
-a dashboard application.

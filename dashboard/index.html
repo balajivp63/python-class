@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order overview</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f4f6fa;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    main { width: min(1200px, calc(100% - 40px)); margin: 0 auto; padding: 38px 0 56px; }
+    header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.25rem); letter-spacing: -0.04em; }
+    h2 { margin: 0; font-size: 1rem; letter-spacing: -0.01em; }
+    p { margin: 7px 0 0; color: #687386; font-size: .9rem; }
+    .filters { display: flex; gap: 12px; }
+    label { display: grid; gap: 6px; color: #687386; font-size: .75rem; font-weight: 650; }
+    select { min-width: 145px; padding: 9px 30px 9px 11px; border: 1px solid #dce2ec; border-radius: 8px; color: #172033; background: white; font: inherit; }
+    .grid { display: grid; gap: 18px; }
+    .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 18px; }
+    .charts { grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr); margin-bottom: 18px; }
+    .lower { grid-template-columns: minmax(220px, .7fr) minmax(0, 2fr); }
+    .card { min-width: 0; padding: 21px; border: 1px solid #e5e9f0; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(22 35 58 / 3%); }
+    .metric-label { color: #687386; font-size: .82rem; font-weight: 600; }
+    .metric-value { margin-top: 12px; font-size: clamp(1.4rem, 2.4vw, 2rem); font-weight: 720; letter-spacing: -.04em; }
+    .metric-note { margin-top: 6px; color: #8791a1; font-size: .75rem; }
+    .chart { width: 100%; height: 245px; display: block; margin-top: 12px; overflow: visible; }
+    .chart text { fill: #7a8494; font: 11px system-ui, sans-serif; }
+    .grid-line { stroke: #edf0f5; stroke-width: 1; }
+    .bar { fill: #6b8afd; }
+    .category-list, .status-list { display: grid; gap: 16px; margin-top: 22px; }
+    .bar-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 7px; color: #465166; font-size: .82rem; }
+    .track { height: 8px; overflow: hidden; border-radius: 10px; background: #edf0f5; }
+    .fill { height: 100%; border-radius: inherit; background: #6b8afd; }
+    .status-row { display: grid; grid-template-columns: 90px 1fr 32px; align-items: center; gap: 10px; color: #465166; font-size: .8rem; }
+    .status-row .track { height: 7px; }
+    .status-row .fill { background: #45b995; }
+    .table-wrap { overflow-x: auto; margin: 14px -4px -6px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .78rem; white-space: nowrap; }
+    th { padding: 10px 9px; color: #7a8494; font-size: .7rem; font-weight: 650; }
+    td { padding: 12px 9px; border-top: 1px solid #edf0f5; color: #344055; }
+    td:first-child { color: #415fda; font-weight: 650; }
+    .pill { display: inline-block; padding: 4px 8px; border-radius: 20px; background: #eef1f7; color: #566176; font-size: .7rem; }
+    .pill.delivered { background: #e8f7f1; color: #188466; }
+    .pill.cancelled { background: #fff0ef; color: #bf5148; }
+    .notice { margin: 12px 0; padding: 14px; border-radius: 8px; background: #fff4e5; color: #7b5318; font-size: .88rem; }
+    .empty { color: #7a8494; font-size: .85rem; text-align: center; padding: 28px 8px; }
+    @media (max-width: 850px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .charts, .lower { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      main { width: min(100% - 24px, 1200px); padding-top: 24px; }
+      header { align-items: stretch; flex-direction: column; }
+      .filters { display: grid; grid-template-columns: 1fr 1fr; }
+      select { min-width: 0; width: 100%; }
+      .card { padding: 17px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Order overview</h1>
+        <p>Sales and fulfillment analytics from the synthetic order dataset</p>
+      </div>
+      <div class="filters" aria-label="Dashboard filters">
+        <label>Region
+          <select id="region-filter"><option value="">All regions</option></select>
+        </label>
+        <label>Channel
+          <select id="channel-filter"><option value="">All channels</option></select>
+        </label>
+      </div>
+    </header>
+
+    <div id="notice" role="status" aria-live="polite"></div>
+    <section class="grid kpis" aria-label="Key metrics">
+      <article class="card"><div class="metric-label">Net sales</div><div class="metric-value" id="revenue">—</div><div class="metric-note">Cancelled orders excluded</div></article>
+      <article class="card"><div class="metric-label">Orders</div><div class="metric-value" id="order-count">—</div><div class="metric-note">All statuses</div></article>
+      <article class="card"><div class="metric-label">Average order value</div><div class="metric-value" id="average-order">—</div><div class="metric-note">Non-cancelled orders</div></article>
+      <article class="card"><div class="metric-label">Fulfillment rate</div><div class="metric-value" id="fulfillment">—</div><div class="metric-note">Delivered / non-cancelled orders</div></article>
+    </section>
+
+    <section class="grid charts">
+      <article class="card">
+        <h2>Monthly net sales</h2>
+        <p>Sales by order month, cancelled orders excluded</p>
+        <svg id="monthly-chart" class="chart" role="img" aria-label="Monthly net sales chart"></svg>
+      </article>
+      <article class="card">
+        <h2>Sales by category</h2>
+        <p>Net sales across product categories</p>
+        <div id="category-list" class="category-list"></div>
+      </article>
+    </section>
+
+    <section class="grid lower">
+      <article class="card">
+        <h2>Order status</h2>
+        <p>Count by current status</p>
+        <div id="status-list" class="status-list"></div>
+      </article>
+      <article class="card">
+        <h2>Recent orders</h2>
+        <p>Latest 10 orders in the selected view</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Order</th><th>Date</th><th>Product</th><th>Region</th><th>Channel</th><th>Status</th><th>Net sales</th></tr></thead>
+            <tbody id="recent-orders"></tbody>
+          </table>
+          <div id="table-empty" class="empty" hidden>No orders match these filters.</div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const count = new Intl.NumberFormat("en-US");
+    const svgNS = "http://www.w3.org/2000/svg";
+    let orders = [];
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let field = "";
+      let quoted = false;
+      for (let i = 0; i < text.length; i += 1) {
+        const char = text[i];
+        if (quoted) {
+          if (char === '"' && text[i + 1] === '"') {
+            field += '"';
+            i += 1;
+          } else if (char === '"') {
+            quoted = false;
+          } else {
+            field += char;
+          }
+        } else if (char === '"') {
+          quoted = true;
+        } else if (char === ",") {
+          row.push(field);
+          field = "";
+        } else if (char === "\n") {
+          row.push(field.replace(/\r$/, ""));
+          if (row.some((value) => value !== "")) rows.push(row);
+          row = [];
+          field = "";
+        } else {
+          field += char;
+        }
+      }
+      if (field !== "" || row.length) {
+        row.push(field.replace(/\r$/, ""));
+        if (row.some((value) => value !== "")) rows.push(row);
+      }
+      if (rows.length < 2) throw new Error("The orders CSV is empty or has no data rows.");
+      const headers = rows[0];
+      return rows.slice(1).map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));
+    }
+
+    function setOptions(element, values, label) {
+      values.sort().forEach((value) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value;
+        element.append(option);
+      });
+      element.options[0].textContent = `All ${label}`;
+    }
+
+    function addSvg(parent, name, attributes, text) {
+      const element = document.createElementNS(svgNS, name);
+      Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
+      if (text !== undefined) element.textContent = text;
+      parent.append(element);
+      return element;
+    }
+
+    function renderMonthlyChart(rows) {
+      const svg = document.querySelector("#monthly-chart");
+      svg.replaceChildren();
+      const totals = new Map();
+      rows.forEach((order) => {
+        const month = order.order_date.slice(0, 7);
+        totals.set(month, (totals.get(month) || 0) + Number(order.net_sales));
+      });
+      const months = [...totals.keys()].sort();
+      if (!months.length) {
+        addSvg(svg, "text", { x: "50%", y: "50%", "text-anchor": "middle" }, "No sales for this selection");
+        return;
+      }
+      const width = 660;
+      const height = 245;
+      const left = 54;
+      const right = 10;
+      const top = 14;
+      const bottom = 34;
+      const plotHeight = height - top - bottom;
+      const max = Math.max(...totals.values(), 1);
+      [0, 0.5, 1].forEach((fraction) => {
+        const y = top + plotHeight * (1 - fraction);
+        addSvg(svg, "line", { x1: left, x2: width - right, y1: y, y2: y, class: "grid-line" });
+        addSvg(svg, "text", { x: left - 8, y: y + 4, "text-anchor": "end" }, money.format(max * fraction));
+      });
+      const step = (width - left - right) / months.length;
+      const barWidth = Math.max(2, Math.min(20, step * 0.68));
+      months.forEach((month, index) => {
+        const value = totals.get(month);
+        const barHeight = (value / max) * plotHeight;
+        const x = left + index * step + (step - barWidth) / 2;
+        addSvg(svg, "rect", { x, y: top + plotHeight - barHeight, width: barWidth, height: barHeight, rx: "2", class: "bar" });
+        if (months.length <= 12 || index % 3 === 0 || index === months.length - 1) {
+          addSvg(svg, "text", { x: left + index * step + step / 2, y: height - 8, "text-anchor": "middle" }, month);
+        }
+      });
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.setAttribute("preserveAspectRatio", "none");
+    }
+
+    function renderBars(container, totals, formatValue) {
+      container.replaceChildren();
+      const entries = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+      if (!entries.length) {
+        container.innerHTML = '<div class="empty">No data for this selection.</div>';
+        return;
+      }
+      const max = Math.max(...entries.map((entry) => entry[1]), 1);
+      entries.forEach(([label, value]) => {
+        const item = document.createElement("div");
+        const heading = document.createElement("div");
+        heading.className = "bar-heading";
+        const name = document.createElement("span");
+        name.textContent = label;
+        const amount = document.createElement("span");
+        amount.textContent = formatValue(value);
+        heading.append(name, amount);
+        const track = document.createElement("div");
+        track.className = "track";
+        const fill = document.createElement("div");
+        fill.className = "fill";
+        fill.style.width = `${(value / max) * 100}%`;
+        track.append(fill);
+        item.append(heading, track);
+        container.append(item);
+      });
+    }
+
+    function renderStatuses(rows) {
+      const container = document.querySelector("#status-list");
+      container.replaceChildren();
+      const totals = new Map();
+      rows.forEach(({ order_status: status }) => totals.set(status, (totals.get(status) || 0) + 1));
+      const max = Math.max(...totals.values(), 1);
+      [...totals.entries()].sort((a, b) => b[1] - a[1]).forEach(([status, value]) => {
+        const line = document.createElement("div");
+        line.className = "status-row";
+        const name = document.createElement("span");
+        name.textContent = status;
+        const track = document.createElement("div");
+        track.className = "track";
+        const fill = document.createElement("div");
+        fill.className = "fill";
+        fill.style.width = `${(value / max) * 100}%`;
+        track.append(fill);
+        const amount = document.createElement("span");
+        amount.textContent = count.format(value);
+        line.append(name, track, amount);
+        container.append(line);
+      });
+      if (!rows.length) container.innerHTML = '<div class="empty">No orders for this selection.</div>';
+    }
+
+    function renderRecentOrders(rows) {
+      const body = document.querySelector("#recent-orders");
+      body.replaceChildren();
+      const recent = [...rows].sort((a, b) => b.order_date.localeCompare(a.order_date) || b.order_id.localeCompare(a.order_id)).slice(0, 10);
+      recent.forEach((order) => {
+        const tr = document.createElement("tr");
+        const values = [order.order_id, order.order_date, order.product_name, order.region, order.sales_channel];
+        values.forEach((value) => {
+          const td = document.createElement("td");
+          td.textContent = value;
+          tr.append(td);
+        });
+        const statusCell = document.createElement("td");
+        const status = document.createElement("span");
+        status.className = `pill ${order.order_status.toLowerCase()}`;
+        status.textContent = order.order_status;
+        statusCell.append(status);
+        const sales = document.createElement("td");
+        sales.textContent = `CU ${money.format(Number(order.net_sales))}`;
+        tr.append(statusCell, sales);
+        body.append(tr);
+      });
+      document.querySelector("#table-empty").hidden = recent.length > 0;
+    }
+
+    function render() {
+      const region = document.querySelector("#region-filter").value;
+      const channel = document.querySelector("#channel-filter").value;
+      const rows = orders.filter((order) => (!region || order.region === region) && (!channel || order.sales_channel === channel));
+      const activeOrders = rows.filter((order) => order.order_status !== "Cancelled");
+      const delivered = rows.filter((order) => order.order_status === "Delivered").length;
+      const revenue = rows.reduce((sum, order) => sum + Number(order.net_sales), 0);
+      document.querySelector("#revenue").textContent = `CU ${money.format(revenue)}`;
+      document.querySelector("#order-count").textContent = count.format(rows.length);
+      document.querySelector("#average-order").textContent = `CU ${money.format(activeOrders.length ? revenue / activeOrders.length : 0)}`;
+      document.querySelector("#fulfillment").textContent = `${activeOrders.length ? ((delivered / activeOrders.length) * 100).toFixed(1) : "0.0"}%`;
+
+      renderMonthlyChart(rows);
+      const categories = new Map();
+      rows.forEach((order) => categories.set(order.category, (categories.get(order.category) || 0) + Number(order.net_sales)));
+      renderBars(document.querySelector("#category-list"), categories, (value) => `CU ${money.format(value)}`);
+      renderStatuses(rows);
+      renderRecentOrders(rows);
+    }
+
+    async function loadOrders() {
+      const notice = document.querySelector("#notice");
+      try {
+        const response = await fetch("../data/orders.csv");
+        if (!response.ok) throw new Error(`Could not load data/orders.csv (HTTP ${response.status}).`);
+        orders = parseCSV(await response.text());
+        const required = ["order_id", "order_date", "region", "sales_channel", "category", "net_sales", "order_status"];
+        if (required.some((field) => !(field in orders[0]))) throw new Error("The orders CSV is missing fields required by this dashboard.");
+        setOptions(document.querySelector("#region-filter"), [...new Set(orders.map((order) => order.region))], "regions");
+        setOptions(document.querySelector("#channel-filter"), [...new Set(orders.map((order) => order.sales_channel))], "channels");
+        document.querySelectorAll("select").forEach((select) => select.addEventListener("change", render));
+        render();
+      } catch (error) {
+        notice.className = "notice";
+        notice.textContent = `${error.message} Start a local web server from the repository root and open dashboard/index.html.`;
+      }
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>
